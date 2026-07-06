@@ -1196,6 +1196,37 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 </script>
+<!-- === CIERRE DE SESIÓN POR INACTIVIDAD (10 minutos) — DP-1 C4 === -->
+<script>
+(function() {
+    const TIMEOUT_MS = 10 * 60 * 1000; // 10 minutos
+    let timer;
+
+    function resetTimer() {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            Swal.fire({
+                title: 'Sesión expirada',
+                text: 'Tu sesión se cerró por inactividad.',
+                icon: 'warning',
+                confirmButtonColor: '#065f46',
+                confirmButtonText: 'Ir al login',
+                allowOutsideClick: false,
+                customClass: { popup: 'rounded-2xl' }
+            }).then(() => {
+                window.location.href = '../../controllers/UsuarioController.php?accion=logout';
+            });
+        }, TIMEOUT_MS);
+    }
+
+    ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(ev => {
+        document.addEventListener(ev, resetTimer, { passive: true });
+    });
+
+    resetTimer();
+})();
+</script>
+
 </body>
 </html>
 

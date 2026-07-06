@@ -254,9 +254,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     <h3 class="text-2xl font-extrabold leading-snug mb-3">Control total de la finca</h3>
                     <p class="text-white/80 text-sm leading-relaxed mb-5">Gestiona usuarios, cultivos, lotes, actividades y genera reportes estratégicos desde un solo lugar.</p>
                     <div class="flex flex-wrap gap-2">
-                        <span class="bg-white/15 border border-white/10 px-4 py-1.5 rounded-full text-xs"><?= $kpi_cultivos_activos ?> cultivos activos</span>
-                        <span class="bg-white/15 border border-white/10 px-4 py-1.5 rounded-full text-xs"><?= $total_activos ?> productores activos</span>
-                        <span class="bg-white/15 border border-white/10 px-4 py-1.5 rounded-full text-xs"><?= $kpi_act_pendientes ?> actividades pendientes</span>
+                        <span class="bg-white/15 border border-white/10 px-4 py-1.5 rounded-full text-xs"><span id="kpi-hero-cultivos"><?= $kpi_cultivos_activos ?></span> cultivos activos</span>
+                        <span class="bg-white/15 border border-white/10 px-4 py-1.5 rounded-full text-xs"><span id="kpi-hero-productores"><?= $total_activos ?></span> productores activos</span>
+                        <span class="bg-white/15 border border-white/10 px-4 py-1.5 rounded-full text-xs"><span id="kpi-hero-pendientes"><?= $kpi_act_pendientes ?></span> actividades pendientes</span>
                     </div>
                 </div>
             </div>
@@ -264,19 +264,19 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
                 <div class="glass-card rounded-2xl p-5 flex items-center gap-4 cursor-pointer hover:shadow-lg transition" onclick="switchModule('trabajadores',document.getElementById('nav-trabajadores'))">
                     <div class="w-12 h-12 rounded-xl flex items-center justify-center text-white text-lg flex-shrink-0" style="background:linear-gradient(135deg,#1d4ed8,#60a5fa);"><i class="fas fa-users"></i></div>
-                    <div><p class="text-2xl font-extrabold"><?= $total_activos ?><span class="text-sm font-normal text-slate-400">/<?= $total_usuarios ?></span></p><p class="text-xs text-slate-500">Productores activos</p></div>
+                    <div><p class="text-2xl font-extrabold"><span id="kpi-card-productores"><?= $total_activos ?></span><span class="text-sm font-normal text-slate-400">/<span id="kpi-card-total-productores"><?= $total_usuarios ?></span></span></p><p class="text-xs text-slate-500">Productores activos</p></div>
                 </div>
                 <div class="glass-card rounded-2xl p-5 flex items-center gap-4">
                     <div class="w-12 h-12 rounded-xl flex items-center justify-center text-white text-lg flex-shrink-0" style="background:linear-gradient(135deg,#0b6b4f,#18b57a);"><i class="fas fa-seedling"></i></div>
-                    <div><p class="text-2xl font-extrabold"><?= $kpi_cultivos_activos ?></p><p class="text-xs text-slate-500">Cultivos activos</p></div>
+                    <div><p class="text-2xl font-extrabold"><span id="kpi-card-cultivos"><?= $kpi_cultivos_activos ?></span></p><p class="text-xs text-slate-500">Cultivos activos</p></div>
                 </div>
                 <div class="glass-card rounded-2xl p-5 flex items-center gap-4">
                     <div class="w-12 h-12 rounded-xl flex items-center justify-center text-white text-lg flex-shrink-0" style="background:linear-gradient(135deg,#b45309,#fbbf24);"><i class="fas fa-bolt"></i></div>
-                    <div><p class="text-2xl font-extrabold"><?= $kpi_act_pendientes ?></p><p class="text-xs text-slate-500">Actividades pendientes</p></div>
+                    <div><p class="text-2xl font-extrabold"><span id="kpi-card-pendientes"><?= $kpi_act_pendientes ?></span></p><p class="text-xs text-slate-500">Actividades pendientes</p></div>
                 </div>
                 <div class="glass-card rounded-2xl p-5 flex items-center gap-4">
                     <div class="w-12 h-12 rounded-xl flex items-center justify-center text-white text-lg flex-shrink-0" style="background:linear-gradient(135deg,#7c3aed,#a78bfa);"><i class="fas fa-chart-line"></i></div>
-                    <div><p class="text-2xl font-extrabold"><?= $kpi_cosechas_mes ?></p><p class="text-xs text-slate-500">Cosechas este mes</p></div>
+                    <div><p class="text-2xl font-extrabold"><span id="kpi-card-cosechas"><?= $kpi_cosechas_mes ?></span></p><p class="text-xs text-slate-500">Cosechas este mes</p></div>
                 </div>
             </div>
             <!-- Tabla cultivos + pendientes -->
@@ -785,8 +785,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="grid grid-cols-2 gap-4">
                         <div>
                             <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Identificador *</label>
-                            <input type="text" name="identificador" id="edit_identificador" maxlength="1" required
-                                class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none uppercase">
+                            <input type="text" name="identificador" id="edit_identificador" maxlength="1" required readonly
+                                class="w-full px-4 py-2.5 bg-gray-200 border border-gray-300 rounded-xl text-sm text-gray-500 cursor-not-allowed uppercase" title="El identificador no se puede modificar">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Área (ha) *</label>
@@ -2893,6 +2893,31 @@ function abrirEditarLote(lote) {
     document.getElementById('edit_id_tipo').value       = lote.id_tipo_preferido ?? '';
     document.getElementById('edit_estado').value        = lote.estado ?? 'disponible';
     document.getElementById('edit_es_alternativo').checked = lote.es_alternativo == 1;
+
+    // DP-5 C3: Restricción si hay cultivo activo
+    const estaOcupado = lote.estado === 'ocupado';
+    document.getElementById('edit_ubicacion').readOnly = estaOcupado;
+    document.getElementById('edit_area_ha').readOnly = estaOcupado;
+    
+    const editEstado = document.getElementById('edit_estado');
+    if (estaOcupado) {
+        editEstado.setAttribute('disabled', 'disabled');
+        editEstado.title = 'No se puede cambiar el estado de un lote con cultivo activo.';
+        document.getElementById('edit_ubicacion').title = 'Ubicación bloqueada por cultivo activo.';
+        document.getElementById('edit_area_ha').title = 'Área bloqueada por cultivo activo.';
+        document.getElementById('edit_ubicacion').classList.add('cursor-not-allowed', 'bg-gray-100');
+        document.getElementById('edit_area_ha').classList.add('cursor-not-allowed', 'bg-gray-100');
+        editEstado.classList.add('cursor-not-allowed', 'bg-gray-100');
+    } else {
+        editEstado.removeAttribute('disabled');
+        editEstado.title = '';
+        document.getElementById('edit_ubicacion').title = '';
+        document.getElementById('edit_area_ha').title = '';
+        document.getElementById('edit_ubicacion').classList.remove('cursor-not-allowed', 'bg-gray-100');
+        document.getElementById('edit_area_ha').classList.remove('cursor-not-allowed', 'bg-gray-100');
+        editEstado.classList.remove('cursor-not-allowed', 'bg-gray-100');
+    }
+
     document.getElementById('modal-editar-lote').classList.remove('hidden'); document.getElementById('modal-editar-lote').style.display='';
 }
 function openModal()    { /* deshabilitado */ }
@@ -2978,6 +3003,143 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
 </div>
 
+<!-- === AUTO-REFRESH KPIs cada 30s — DP-3 C3 === -->
+<script>
+(function() {
+    const KPI_URL = '../../controllers/KpiController.php';
+    const INTERVAL_MS = 30000; // 30 segundos
+
+    function refreshKpis() {
+        fetch(KPI_URL, { credentials: 'same-origin' })
+            .then(r => r.json())
+            .then(d => {
+                if (!d.ok) return;
+                // Hero badges
+                const hc = document.getElementById('kpi-hero-cultivos');
+                const hp = document.getElementById('kpi-hero-productores');
+                const hpend = document.getElementById('kpi-hero-pendientes');
+                if (hc) hc.textContent = d.cultivos_activos;
+                if (hp) hp.textContent = d.productores_activos;
+                if (hpend) hpend.textContent = d.act_pendientes;
+                // KPI cards
+                const cc = document.getElementById('kpi-card-cultivos');
+                const cp = document.getElementById('kpi-card-productores');
+                const ctp = document.getElementById('kpi-card-total-productores');
+                const cpend = document.getElementById('kpi-card-pendientes');
+                const ccos = document.getElementById('kpi-card-cosechas');
+                if (cc) cc.textContent = d.cultivos_activos;
+                if (cp) cp.textContent = d.productores_activos;
+                if (ctp) ctp.textContent = d.total_productores;
+                if (cpend) cpend.textContent = d.act_pendientes;
+                if (ccos) ccos.textContent = d.cosechas_mes;
+            })
+            .catch(() => {}); // Silenciar si está offline
+    }
+
+    setInterval(refreshKpis, INTERVAL_MS);
+    // También refrescar al volver a la pestaña
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') refreshKpis();
+    });
+})();
+</script>
+
+<!-- === OFFLINE / SYNC (DP-3 C6, DP-19 C1) === -->
+<script>
+window.addEventListener('offline', () => {
+    const ind = document.getElementById('offline-indicator');
+    if (ind) { ind.classList.remove('hidden'); ind.classList.add('flex'); }
+});
+window.addEventListener('online', () => {
+    const ind = document.getElementById('offline-indicator');
+    if (ind) { ind.classList.add('hidden'); ind.classList.remove('flex'); }
+    // Intentar sincronizar al volver la red
+    fetch('../../controllers/NotificacionController.php?accion=sincronizar')
+        .then(() => {
+            const st = document.getElementById('sync-status');
+            if (st) st.textContent = 'Sincronizado: ' + new Date().toLocaleString('es-CO');
+        })
+        .catch(() => {});
+});
+</script>
+
+<!-- === CIERRE DE SESIÓN POR INACTIVIDAD (10 minutos) — DP-1 C4 === -->
+<script>
+(function() {
+    const TIMEOUT_MS = 10 * 60 * 1000; // 10 minutos
+    let timer;
+
+    function resetTimer() {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            Swal.fire({
+                title: 'Sesión expirada',
+                text: 'Tu sesión se cerró por inactividad.',
+                icon: 'warning',
+                confirmButtonColor: '#065f46',
+                confirmButtonText: 'Ir al login',
+                allowOutsideClick: false,
+                customClass: { popup: 'rounded-2xl' }
+            }).then(() => {
+                window.location.href = '../../controllers/UsuarioController.php?accion=logout';
+            });
+        }, TIMEOUT_MS);
+    }
+
+    ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(ev => {
+        document.addEventListener(ev, resetTimer, { passive: true });
+    });
+
+    resetTimer();
+})();
+</script>
+
+<!-- === BUSCADOR GLOBAL — DP-9 === -->
+<script>
+let debounceTimeout;
+function buscarGlobal(q) {
+    clearTimeout(debounceTimeout);
+    const resDiv = document.getElementById('resultados-busqueda');
+    if (!q || q.length < 2) {
+        resDiv.classList.add('hidden');
+        return;
+    }
+    debounceTimeout = setTimeout(() => {
+        fetch(`../../controllers/BusquedaController.php?q=${encodeURIComponent(q)}`)
+            .then(r => r.json())
+            .then(data => {
+                if (data.resultados.length === 0) {
+                    resDiv.innerHTML = '<div class="p-4 text-sm text-slate-500 text-center">No se encontraron resultados.</div>';
+                } else {
+                    resDiv.innerHTML = data.resultados.map(r => `
+                        <div class="px-4 py-3 hover:bg-slate-50 border-b border-slate-100 flex items-center gap-3 cursor-pointer">
+                            <div class="w-8 h-8 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600 flex-shrink-0">
+                                <i class="fas fa-${r.tipo_resultado === 'cultivo' ? 'seedling' : 'clipboard-list'} text-sm"></i>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <p class="text-sm font-bold text-slate-800 truncate">${r.titulo}</p>
+                                <p class="text-xs text-slate-500 truncate">${r.subtitulo}</p>
+                            </div>
+                            <div class="flex-shrink-0 text-right">
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 uppercase">${r.tipo_resultado}</span>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+                resDiv.classList.remove('hidden');
+            }).catch(e => console.error('Error en búsqueda:', e));
+    }, 300);
+}
+
+// Ocultar al dar clic fuera
+document.addEventListener('click', (e) => {
+    const resDiv = document.getElementById('resultados-busqueda');
+    const input = document.getElementById('buscador-global');
+    if (resDiv && !resDiv.contains(e.target) && e.target !== input) {
+        resDiv.classList.add('hidden');
+    }
+});
+</script>
 </body>
 </html>
 

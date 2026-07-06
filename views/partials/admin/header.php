@@ -8,6 +8,19 @@
                 <p class="text-xs text-slate-400"><?= $fecha_es ?></p>
             </div>
         </div>
+        
+        <!-- Buscador Global -->
+        <div class="relative flex-1 max-w-xl mx-4 hidden md:block">
+            <i class="fas fa-magnifying-glass absolute left-4 top-3 text-slate-400"></i>
+            <input type="text" id="buscador-global" placeholder="Buscar cultivos, actividades..."
+                   class="w-full pl-11 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                   oninput="buscarGlobal(this.value)">
+            <div id="resultados-busqueda" class="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl shadow-2xl border border-slate-100 hidden max-h-80 overflow-y-auto z-50"></div>
+        </div>
+        <!-- Indicador offline -->
+        <div id="offline-indicator" class="hidden text-xs bg-amber-100 text-amber-700 px-3 py-1.5 rounded-full font-semibold flex items-center gap-1.5">
+            <i class="fas fa-wifi-slash text-xs"></i> Sin conexión — modo offline
+        </div>
         <div class="flex items-center gap-3">
             <!-- Campana notificaciones -->
             <div class="relative">
@@ -58,7 +71,7 @@
                         <div class="flex items-center justify-between">
                             <div>
                                 <p class="text-sm font-semibold text-slate-600">Sincronización</p>
-                                <p class="text-xs text-slate-400 mt-0.5">
+                                <p class="text-xs text-slate-400 mt-0.5" id="sync-status">
                                     <?= $ultimaSyncFecha ? 'Última: ' . date('d/m/Y H:i', strtotime($ultimaSyncFecha)) : 'Sin sincronizar' ?>
                                 </p>
                             </div>

@@ -87,14 +87,40 @@ function crearLote($lote) {
 }
 
 function editarLote($lote) {
-    $id             = (int)($_POST['id_lote'] ?? 0);
-    $identificador  = strtoupper(trim($_POST['identificador'] ?? ''));
+    global $db;
+    $id = (int)($_POST['id_lote'] ?? 0);
+    if (!$id) {
+        header('Location: ../views/dashboards/admin.php#lotes'); exit;
+    }
+
+    $loteActual = $lote->obtenerPorId($id);
+    if (!$loteActual) {
+        header('Location: ../views/dashboards/admin.php#lotes'); exit;
+    }
+
+    // DP-5 C2: Identificador no se puede modificar
+    $identificador  = $loteActual['identificador']; 
+
     $nombre         = trim($_POST['nombre'] ?? '');
     $ubicacion      = trim($_POST['ubicacion'] ?? '');
     $area_ha        = trim($_POST['area_ha'] ?? '');
     $id_tipo        = $_POST['id_tipo_preferido'] ?? null;
     $es_alternativo = isset($_POST['es_alternativo']) ? 1 : 0;
+    $estado_post    = in_array($_POST['estado'] ?? '', ['disponible','ocupado','en_descanso','inactivo']) ? $_POST['estado'] : 'disponible';
     
+    // DP-5 C3: Restricción si hay cultivo activo
+    $stmtCultivo = $db->prepare("SELECT COUNT(*) FROM cultivos WHERE id_lote = :id AND activo_en_lote IS NOT NULL");
+    $stmtCultivo->execute([':id' => $id]);
+    $tieneCultivoActivo = $stmtCultivo->fetchColumn() > 0;
+
+    if ($tieneCultivoActivo) {
+        $area_ha   = $loteActual['area_ha'];
+        $ubicacion = $loteActual['ubicacion'];
+        if ($estado_post === 'disponible') {
+            $estado_post = $loteActual['estado']; 
+        }
+    }
+
     $fotografia = null;
     if (!empty($_FILES['fotografia']['name'])) {
         $uploadDir = dirname(__DIR__) . '/public/storage/fotos/';
@@ -105,33 +131,59 @@ function editarLote($lote) {
         }
     }
 
-    if (!$id || empty($identificador) || empty($nombre) || empty($ubicacion) || empty($area_ha)) {
+    if (empty($nombre) || empty($ubicacion) || empty($area_ha)) {
         $_SESSION['toast'] = ['text' => 'Todos los campos obligatorios deben completarse.', 'type' => 'error'];
-        header('Location: ../views/dashboards/admin.php#lotes'); exit;
-    }
-    if (strlen($identificador) !== 1 || !ctype_alpha($identificador)) {
-        $_SESSION['toast'] = ['text' => 'El identificador debe ser una sola letra (A-Z).', 'type' => 'error'];
         header('Location: ../views/dashboards/admin.php#lotes'); exit;
     }
     if (!is_numeric($area_ha) || (float)$area_ha <= 0) {
         $_SESSION['toast'] = ['text' => 'El área debe ser un número mayor a 0.', 'type' => 'error'];
         header('Location: ../views/dashboards/admin.php#lotes'); exit;
     }
-    if ($lote->existeIdentificador($identificador, $id)) {
-        $_SESSION['toast'] = ['text' => "El identificador '{$identificador}' ya está en uso.", 'type' => 'error'];
-        header('Location: ../views/dashboards/admin.php#lotes'); exit;
+
+    // DP-5 C4: Historial de modificaciones
+    $cambios = [];
+    $camposAComparar = [
+        'nombre' => $nombre,
+        'ubicacion' => $ubicacion,
+        'area_ha' => (float)$area_ha,
+        'id_tipo_preferido' => $id_tipo,
+        'es_alternativo' => $es_alternativo,
+        'estado' => $estado_post
+    ];
+
+    foreach ($camposAComparar as $campo => $nuevoValor) {
+        if ((string)$loteActual[$campo] !== (string)$nuevoValor) {
+            $cambios[] = [
+                'campo' => $campo,
+                'viejo' => $loteActual[$campo],
+                'nuevo' => $nuevoValor
+            ];
+        }
     }
 
     $lote->editar($id, [
         'identificador'     => $identificador,
         'nombre'            => $nombre,
         'ubicacion'         => $ubicacion,
-        'area_ha'           => $area_ha,
+        'area_ha'           => (float)$area_ha,
         'id_tipo_preferido' => $id_tipo ?: null,
         'es_alternativo'    => $es_alternativo,
-        'estado'            => in_array($_POST['estado'] ?? '', ['disponible','ocupado','en_descanso','inactivo']) ? $_POST['estado'] : 'disponible',
+        'estado'            => $estado_post,
         'fotografia'        => $fotografia
     ]);
+
+    if (!empty($cambios)) {
+        $stmtHistorial = $db->prepare("INSERT INTO historial_cambios_lotes (id_lote, id_usuario, campo_modificado, valor_anterior, valor_nuevo) VALUES (:l, :u, :c, :vA, :vN)");
+        foreach ($cambios as $c) {
+            $stmtHistorial->execute([
+                ':l' => $id,
+                ':u' => $_SESSION['id_usuario'],
+                ':c' => $c['campo'],
+                ':vA' => $c['viejo'],
+                ':vN' => $c['nuevo']
+            ]);
+        }
+    }
 
     $_SESSION['toast'] = ['text' => "Lote '{$nombre}' actualizado correctamente.", 'type' => 'success'];
     header('Location: ../views/dashboards/admin.php#lotes'); exit;
