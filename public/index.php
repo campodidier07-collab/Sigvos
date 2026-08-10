@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SIGVOS | Gestión de Cultivos Agrícolas</title>
-    <link href="img/icono-pagina.png" rel="icon" type="image/png">
+    <link href="img/icono-pagina.png?v=2" rel="icon" type="image/png">
     <link rel="stylesheet" href="css/output.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -326,7 +326,7 @@
             <div class="grid md:grid-cols-4 gap-12 mb-16">
                 <div class="col-span-1 md:col-span-2">
                     <div class="flex items-center gap-3 mb-6">
-                        <img src="img/icono.png" alt="Logo SIGVOS" class="w-10 h-10 brightness-0 invert opacity-90">
+                        <img src="img/icono.png" alt="Logo SIGVOS" class="w-10 h-10 object-contain">
                         <span class="text-2xl font-heading font-extrabold tracking-tight text-white">
                             SIG<span class="text-agro-400">VOS</span>
                         </span>

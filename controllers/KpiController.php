@@ -26,8 +26,7 @@ try {
     $productores_activos  = $db->query("SELECT COUNT(*) FROM usuarios WHERE id_rol = 2 AND activo = 1")->fetchColumn();
     $total_productores    = $db->query("SELECT COUNT(*) FROM usuarios WHERE id_rol = 2")->fetchColumn();
 
-    header('Content-Type: appl
-    ication/json; charset=utf-8');
+    header('Content-Type: application/json; charset=utf-8');
     echo json_encode([
         'ok'                   => true,
         'cultivos_activos'     => (int)$cultivos_activos,

@@ -1,8 +1,8 @@
-﻿<?php
+<?php
 $rootPath = dirname(__DIR__);
 require_once $rootPath . '/config/session.php';
 
-if (!isset($_SESSION['id_usuario']) || (int)$_SESSION['id_rol'] !== 1) {
+if (!isset($_SESSION['id_usuario'])) {
     header('Location: ../views/auth/login.php');
     exit;
 }
@@ -20,7 +20,9 @@ $accion = $_POST['accion'] ?? $_GET['accion'] ?? '';
 
 switch ($accion) {
     case 'crear_actividad':
-        requirePermiso($db, $_SESSION['id_usuario'], 'actividades.crear');
+        if ((int)$_SESSION['id_rol'] !== 2) {
+            requirePermiso($db, $_SESSION['id_usuario'], 'actividades.crear');
+        }
         crearActividad($model, $notif);
         break;
     case 'editar_actividad':
@@ -43,6 +45,7 @@ function crearActividad($model, $notif = null) {
     $fecha           = trim($_POST['fecha_programada']   ?? '');
     $descripcion     = trim($_POST['descripcion']        ?? '');
     $observaciones   = trim($_POST['observaciones']      ?? '');
+    $estado          = in_array($_POST['estado'] ?? '', ['pendiente', 'completada']) ? $_POST['estado'] : 'pendiente';
 
     if (!$id_cultivo || !$id_tipo || empty($fecha) || empty($descripcion)) {
         $_SESSION['toast'] = ['text' => 'Completa todos los campos obligatorios.', 'type' => 'error'];
@@ -54,11 +57,29 @@ function crearActividad($model, $notif = null) {
         header('Location: ../views/dashboards/admin.php#actividades'); exit;
     }
 
+    if (mb_strlen($descripcion) < 10) {
+        $_SESSION['toast'] = ['text' => 'La descripción debe tener al menos 10 caracteres.', 'type' => 'error'];
+        header('Location: ../views/dashboards/admin.php#actividades'); exit;
+    }
+
+    if ($estado === 'completada') {
+        if ($fecha > date('Y-m-d')) {
+            $_SESSION['toast'] = ['text' => 'La fecha no puede ser futura para una labor ya realizada.', 'type' => 'error'];
+            header('Location: ../views/dashboards/admin.php#actividades'); exit;
+        }
+    } else {
+        if ($fecha < date('Y-m-d')) {
+            $_SESSION['toast'] = ['text' => 'La fecha programada no puede ser anterior a hoy.', 'type' => 'error'];
+            header('Location: ../views/dashboards/admin.php#actividades'); exit;
+        }
+    }
+
     $id = $model->crear([
         'id_cultivo'       => $id_cultivo,
         'id_tipo_actividad'=> $id_tipo,
         'id_creado_por'    => $_SESSION['id_usuario'],
         'id_asignado_a'    => $id_asignado_a ?: null,
+        'estado'           => $estado,
         'fecha_programada' => $fecha,
         'descripcion'      => $descripcion,
         'observaciones'    => $observaciones,
@@ -80,6 +101,7 @@ function crearActividad($model, $notif = null) {
 
 function editarActividad($model, $notif = null) {
     $id            = (int)($_POST['id_actividad']      ?? 0);
+    $id_cultivo    = (int)($_POST['id_cultivo']        ?? 0);
     $id_tipo       = (int)($_POST['id_tipo_actividad'] ?? 0);
     $id_asignado_a = (int)($_POST['id_asignado_a']     ?? 0);
     $estado        = trim($_POST['estado']             ?? '');
@@ -88,12 +110,41 @@ function editarActividad($model, $notif = null) {
     $observaciones = trim($_POST['observaciones']      ?? '');
 
     $estados_validos = ['pendiente','en_proceso','completada','cancelada'];
-    if (!$id || !$id_tipo || empty($fecha) || empty($descripcion) || !in_array($estado, $estados_validos)) {
+    if (!$id || !$id_cultivo || !$id_tipo || empty($fecha) || empty($descripcion) || !in_array($estado, $estados_validos)) {
         $_SESSION['toast'] = ['text' => 'Datos inválidos para editar la actividad.', 'type' => 'error'];
         header('Location: ../views/dashboards/admin.php#actividades'); exit;
     }
 
+    $actividadActual = $model->obtenerPorId($id);
+    if (!$actividadActual) {
+        $_SESSION['toast'] = ['text' => 'Actividad no encontrada.', 'type' => 'error'];
+        header('Location: ../views/dashboards/admin.php#actividades'); exit;
+    }
+
+    if ($actividadActual['estado'] === 'completada') {
+        $_SESSION['toast'] = ['text' => 'No se puede editar una actividad ya completada.', 'type' => 'error'];
+        header('Location: ../views/dashboards/admin.php#actividades'); exit;
+    }
+
+    if (mb_strlen($descripcion) < 10) {
+        $_SESSION['toast'] = ['text' => 'La descripción debe tener al menos 10 caracteres.', 'type' => 'error'];
+        header('Location: ../views/dashboards/admin.php#actividades'); exit;
+    }
+
+    if ($estado === 'completada') {
+        if ($fecha > date('Y-m-d')) {
+            $_SESSION['toast'] = ['text' => 'La fecha no puede ser futura para una labor ya realizada.', 'type' => 'error'];
+            header('Location: ../views/dashboards/admin.php#actividades'); exit;
+        }
+    } else {
+        if ($fecha < date('Y-m-d')) {
+            $_SESSION['toast'] = ['text' => 'La fecha programada no puede ser anterior a hoy.', 'type' => 'error'];
+            header('Location: ../views/dashboards/admin.php#actividades'); exit;
+        }
+    }
+
     $model->editar($id, [
+        'id_cultivo'        => $id_cultivo,
         'id_tipo_actividad' => $id_tipo,
         'id_asignado_a'     => $id_asignado_a ?: null,
         'estado'            => $estado,

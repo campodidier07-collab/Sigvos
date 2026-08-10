@@ -4,6 +4,14 @@ if (!isset($_SESSION['id_usuario'])) { http_response_code(403); exit; }
 require_once dirname(__DIR__) . '/config/database.php';
 
 $db = (new Database())->conectar();
+
+if (isset($_GET['accion']) && $_GET['accion'] === 'historial') {
+    $stmt = $db->prepare("SELECT termino, fecha FROM historial_busquedas WHERE id_usuario = :u ORDER BY fecha DESC LIMIT 5");
+    $stmt->execute([':u' => $_SESSION['id_usuario']]);
+    echo json_encode(['ok' => true, 'historial' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+    exit;
+}
+
 $q  = trim($_GET['q'] ?? '');
 $tipo   = $_GET['tipo']   ?? 'todos';  // todos, cultivos, lotes, actividades
 $estado = $_GET['estado'] ?? '';

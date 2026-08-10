@@ -10,13 +10,19 @@
         </div>
         
         <!-- Buscador Global -->
-        <div class="relative flex-1 max-w-xl mx-4 hidden md:block">
-            <i class="fas fa-magnifying-glass absolute left-4 top-3 text-slate-400"></i>
+        <div class="relative flex-1 max-w-sm hidden md:block" style="margin-left: auto; margin-right: 2rem;">
+            <i class="fas fa-magnifying-glass absolute text-slate-400" style="left: 1rem; top: 50%; transform: translateY(-50%);"></i>
             <input type="text" id="buscador-global" placeholder="Buscar cultivos, actividades..."
-                   class="w-full pl-11 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                   class="w-full py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                   style="padding-left: 2.75rem; padding-right: 5.5rem;"
                    oninput="buscarGlobal(this.value)">
-            <div id="resultados-busqueda" class="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl shadow-2xl border border-slate-100 hidden max-h-80 overflow-y-auto z-50"></div>
+            <button onclick="abrirBusquedaAvanzada()" class="absolute text-xs font-semibold text-emerald-600 hover:text-emerald-800 transition flex items-center" style="right: 0.75rem; top: 50%; transform: translateY(-50%);" title="Búsqueda Avanzada">
+                <i class="fas fa-sliders" style="margin-right: 0.25rem;"></i> Filtros
+            </button>
+            <div id="resultados-busqueda" class="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl shadow-2xl border border-slate-100 hidden max-h-80 overflow-y-auto z-[60]"></div>
         </div>
+
+
         <!-- Indicador offline -->
         <div id="offline-indicator" class="hidden text-xs bg-amber-100 text-amber-700 px-3 py-1.5 rounded-full font-semibold flex items-center gap-1.5">
             <i class="fas fa-wifi-slash text-xs"></i> Sin conexión — modo offline
@@ -85,3 +91,51 @@
             </div>
         </div>
     </header>
+
+    <!-- MODAL: Búsqueda Avanzada (Moved outside header for stacking context) -->
+    <div id="modal-busqueda-avanzada" style="display:none; z-index: 99999;" class="hidden fixed inset-0 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl mx-4 p-8 flex flex-col max-h-[85vh] relative" style="z-index: 100000;">
+            <div class="flex items-center justify-between mb-6 pb-2 border-b">
+                <h3 class="text-lg font-bold text-[#065f46] flex items-center gap-2"><i class="fas fa-magnifying-glass"></i> Búsqueda Avanzada</h3>
+                <button onclick="document.getElementById('modal-busqueda-avanzada').classList.add('hidden'); document.getElementById('modal-busqueda-avanzada').style.display='none'" class="text-gray-400 hover:text-gray-600 text-xl"><i class="fas fa-times"></i></button>
+            </div>
+            
+            <form id="form-busqueda-avanzada" onsubmit="realizarBusquedaAvanzada(event)" class="space-y-4 text-left">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Palabra clave</label>
+                        <input type="text" id="ba-query" placeholder="Ej: Maíz, Riego..." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-400">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Tipo de registro</label>
+                        <select id="ba-tipo" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-400">
+                            <option value="">Todos</option>
+                            <option value="cultivo">Cultivo</option>
+                            <option value="actividad">Actividad</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Fecha desde</label>
+                        <input type="date" id="ba-desde" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-400">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Fecha hasta</label>
+                        <input type="date" id="ba-hasta" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-400">
+                    </div>
+                </div>
+
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="document.getElementById('modal-busqueda-avanzada').classList.add('hidden'); document.getElementById('modal-busqueda-avanzada').style.display='none'"
+                        class="flex-1 py-2 rounded-xl border border-gray-200 text-gray-500 text-sm font-semibold hover:bg-gray-50 transition">Cancelar</button>
+                    <button type="submit" class="flex-1 py-2 rounded-xl bg-[#10b981] hover:bg-[#059669] text-white text-sm font-semibold transition">Buscar</button>
+                </div>
+            </form>
+            
+            <div id="ba-resultados" class="mt-6 flex-1 overflow-y-auto max-h-60 divide-y divide-slate-100 border-t pt-4">
+                <p class="text-xs text-slate-400 text-center py-4">Ingresa filtros y presiona Buscar.</p>
+            </div>
+        </div>
+    </div>

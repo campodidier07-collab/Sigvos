@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 session_start();
 
 if (!isset($_SESSION['id_usuario'])) {
@@ -35,8 +35,25 @@ if (!$stmt->fetch()) {
     header('Location: ../views/dashboards/trabajador.php#actividades'); exit;
 }
 
-$db->prepare("UPDATE actividades SET estado = :estado, actualizado_en = NOW() WHERE id_actividad = :id")
-   ->execute([':estado' => $estado, ':id' => $id]);
+// DP-15 C3: Validación fecha no futura al completar
+if ($estado === 'completada') {
+    $actData = $db->prepare("SELECT fecha_programada FROM actividades WHERE id_actividad = :id LIMIT 1");
+    $actData->execute([':id' => $id]);
+    $fechaProg = $actData->fetchColumn();
+    if ($fechaProg > date('Y-m-d')) {
+        $_SESSION['toast'] = [
+            'text' => 'Advertencia: esta actividad estaba programada para una fecha futura.',
+            'type' => 'warning'
+        ];
+    }
+    
+    // Guardar fecha_ejecucion al completar
+    $db->prepare("UPDATE actividades SET estado = :estado, fecha_ejecucion = CURDATE(), actualizado_en = NOW() WHERE id_actividad = :id")
+       ->execute([':estado' => $estado, ':id' => $id]);
+} else {
+    $db->prepare("UPDATE actividades SET estado = :estado, fecha_ejecucion = NULL, actualizado_en = NOW() WHERE id_actividad = :id")
+       ->execute([':estado' => $estado, ':id' => $id]);
+}
 
 // Notificar al admin
 $adminId = $notif->getAdminId();
@@ -61,7 +78,9 @@ if ($adminId) {
     }
 }
 
-$_SESSION['toast'] = ['text' => 'Estado actualizado correctamente.', 'type' => 'success'];
+if (!isset($_SESSION['toast'])) {
+    $_SESSION['toast'] = ['text' => 'Estado actualizado correctamente.', 'type' => 'success'];
+}
 header('Location: ../views/dashboards/trabajador.php#actividades');
 exit;
 ?>

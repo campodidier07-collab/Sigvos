@@ -217,6 +217,17 @@ CREATE TABLE auditoria_cambios (
     FOREIGN KEY (realizado_por) REFERENCES usuarios(id_usuario)
 );
 
+CREATE TABLE fotos_cultivo (
+    id_foto INT AUTO_INCREMENT PRIMARY KEY,
+    id_cultivo INT NOT NULL,
+    id_usuario INT NOT NULL,
+    ruta VARCHAR(500) NOT NULL,
+    descripcion VARCHAR(500) DEFAULT NULL,
+    fecha_captura DATETIME DEFAULT NOW(),
+    FOREIGN KEY (id_cultivo) REFERENCES cultivos(id_cultivo),
+    FOREIGN KEY (id_usuario) REFERENCES usuarios(id_usuario)
+);
+
 -- ─────────────────────────────────────────────
 -- DATOS: roles
 -- ─────────────────────────────────────────────

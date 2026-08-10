@@ -97,6 +97,7 @@ if (!empty($misCultivos)) {
     $actividadesHoy = $stmt2->fetchAll(PDO::FETCH_ASSOC);
 }
 
+$tiposActividad = $db->query("SELECT id_tipo_actividad, nombre FROM tipos_actividad ORDER BY nombre")->fetchAll(PDO::FETCH_ASSOC);
 $tieneAsignaciones = !empty($lotesActivos);
 
 // Perfil del trabajador
@@ -437,9 +438,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
         <!-- -- MÓDULO: ACTIVIDADES -- -->
         <div id="module-actividades" class="module">
-            <div class="mb-6">
-                <h2 class="text-2xl font-extrabold text-[#16332b]">Mis Actividades</h2>
-                <p class="text-sm text-slate-500 mt-1">Gestiona y actualiza el estado de tus tareas asignadas.</p>
+            <div class="flex items-center justify-between mb-6">
+                <div>
+                    <h2 class="text-2xl font-extrabold text-[#16332b]">Mis Actividades</h2>
+                    <p class="text-sm text-slate-500 mt-1">Gestiona y actualiza el estado de tus tareas asignadas.</p>
+                </div>
+                <button onclick="document.getElementById('modal-registrar-labor').classList.remove('hidden'); document.getElementById('modal-registrar-labor').style.display=''"
+                    class="bg-[#10b981] hover:bg-[#059669] text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition flex items-center gap-2">
+                    <i class="fas fa-plus"></i> Registrar labor de campo
+                </button>
             </div>
 
             <!-- Tabs -->
@@ -726,6 +733,12 @@ document.addEventListener('DOMContentLoaded', () => {
                             onchange="previsualizarFotoT(this)">
                         <img id="foto-preview-t" src="" alt="" class="hidden mt-3 rounded-xl max-h-40 object-cover w-full">
                     </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Descripción</label>
+                        <input type="text" name="descripcion" placeholder="Ej: Registro de labor, riego finalizado..."
+                            class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none">
+                    </div>
                     <div class="flex gap-3 pt-2">
                         <button type="button" onclick="document.getElementById('modal-subir-foto-t').classList.add('hidden'); document.getElementById('modal-subir-foto-t').style.display='none'"
                             class="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-500 text-sm font-semibold hover:bg-gray-50 transition">Cancelar</button>
@@ -949,12 +962,150 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
         </div>
 
+        <!-- MODAL: Registrar labor de campo (Trabajador) -->
+        <div id="modal-registrar-labor" style="display:none" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl mx-4 p-10">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-xl font-bold text-[#065f46]">Registrar labor de campo</h3>
+                    <button onclick="document.getElementById('modal-registrar-labor').classList.add('hidden'); document.getElementById('modal-registrar-labor').style.display='none'" class="text-gray-400 hover:text-gray-600 text-xl">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <form id="form-registrar-labor" action="../../controllers/TrabajadorRegistroController.php" method="POST" class="space-y-5">
+                    <input type="hidden" name="accion" value="registrar_labor">
+                    <input type="hidden" name="estado" value="completada">
+                    <input type="hidden" name="id_asignado_a" value="<?= $id_usuario ?>">
+
+                    <div class="grid grid-cols-2 gap-5">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Cultivo *</label>
+                            <?php if (empty($misCultivos)): ?>
+                            <p class="text-xs text-red-500 bg-red-50 rounded-xl px-4 py-2.5">No tienes cultivos asignados.</p>
+                            <?php else: ?>
+                            <select name="id_cultivo" required class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none">
+                                <option value=""> Seleccionar cultivo </option>
+                                <?php foreach ($misCultivos as $c): ?>
+                                <option value="<?= $c['id_cultivo'] ?>"><?= htmlspecialchars($c['codigo'] . ' — Lote ' . $c['lote_id']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php endif; ?>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Tipo de actividad *</label>
+                            <select name="id_tipo_actividad" required class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none">
+                                <option value=""> Seleccionar </option>
+                                <?php foreach ($tiposActividad as $t): ?>
+                                <option value="<?= $t['id_tipo_actividad'] ?>"><?= htmlspecialchars($t['nombre']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Fecha de realización * (no puede ser futura)</label>
+                        <input type="date" name="fecha" required value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>"
+                            class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Descripción de la labor * (Mín. 10 caracteres)</label>
+                        <input type="text" name="descripcion" required placeholder="Ej: Riego de la sección A, limpieza de malezas..." minlength="10"
+                            class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Observaciones</label>
+                        <textarea name="observaciones" rows="3" placeholder="Detalles u observaciones opcionales..."
+                            class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none resize-none"></textarea>
+                    </div>
+
+                    <div class="flex gap-3 pt-2">
+                        <button type="button" onclick="document.getElementById('modal-registrar-labor').classList.add('hidden'); document.getElementById('modal-registrar-labor').style.display='none'"
+                            class="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-500 text-sm font-semibold hover:bg-gray-50 transition">Cancelar</button>
+                        <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#10b981] hover:bg-[#059669] text-white text-sm font-semibold transition">Registrar labor</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
     </main>
 </div>
 
 <script>
 const BASE_URL = '../..';
 const SID = '<?= session_id() ?>';
+
+document.addEventListener('DOMContentLoaded', () => {
+    const formLabor = document.getElementById('form-registrar-labor');
+    if (formLabor) {
+        formLabor.addEventListener('submit', (e) => {
+            if (!navigator.onLine) {
+                e.preventDefault();
+                const formData = new FormData(formLabor);
+                const data = {
+                    id_cultivo: formData.get('id_cultivo'),
+                    id_tipo_actividad: formData.get('id_tipo_actividad'),
+                    fecha_programada: formData.get('fecha_programada'),
+                    descripcion: formData.get('descripcion'),
+                    observaciones: formData.get('observaciones')
+                };
+                let localLabores = JSON.parse(localStorage.getItem('offline_labores') || '[]');
+                localLabores.push(data);
+                localStorage.setItem('offline_labores', JSON.stringify(localLabores));
+                
+                document.getElementById('modal-registrar-labor').classList.add('hidden');
+                document.getElementById('modal-registrar-labor').style.display = 'none';
+                formLabor.reset();
+                
+                Swal.fire({
+                    title: 'Modo Offline',
+                    text: 'Sin conexión a internet. Tu labor ha sido guardada localmente y se enviará automáticamente cuando recuperes la conexión.',
+                    icon: 'info',
+                    confirmButtonColor: '#10b981',
+                    customClass: { popup: 'rounded-2xl' }
+                });
+            }
+        });
+    }
+    sincronizarLaboresOffline();
+});
+
+function sincronizarLaboresOffline() {
+    if (!navigator.onLine) return;
+    const labores = JSON.parse(localStorage.getItem('offline_labores') || '[]');
+    if (labores.length === 0) return;
+    
+    const promises = labores.map(data => {
+        const body = new URLSearchParams();
+        body.append('accion', 'crear_actividad');
+        body.append('estado', 'completada');
+        body.append('id_asignado_a', '<?= $id_usuario ?>');
+        for (const key in data) {
+            body.append(key, data[key]);
+        }
+        return fetch('../../controllers/ActividadController.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString()
+        });
+    });
+    
+    Promise.all(promises)
+        .then(() => {
+            localStorage.removeItem('offline_labores');
+            Swal.fire({
+                title: 'Sincronización Exitosa',
+                text: 'Se han sincronizado tus labores registradas sin conexión.',
+                icon: 'success',
+                timer: 3000,
+                showConfirmButton: false,
+                customClass: { popup: 'rounded-2xl' }
+            }).then(() => {
+                window.location.reload();
+            });
+        })
+        .catch(err => console.error('Error sincronizando labores offline:', err));
+}
 const headerMeta = {
     panel:            { icon:'fa-house',        title:'Mi Panel' },
     lotes:            { icon:'fa-map',           title:'Mis Lotes' },
@@ -965,18 +1116,19 @@ const headerMeta = {
 };
 
 function switchModule(name, el) {
-    console.log('Switching to module:', name);
+    const target = document.getElementById('module-' + name);
+    if (!target) return;
     document.querySelectorAll('.module').forEach(m => {
         m.classList.remove('active');
         m.style.display = 'none';
     });
-    document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+    target.classList.add('active');
+    target.style.display = 'block';
     
-    const target = document.getElementById('module-' + name);
-    if (target) {
-        target.classList.add('active');
-        target.style.display = 'block';
-    }
+    // Reset scroll position to top to avoid blank spaces if previous module was taller
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    
+    document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
     if (el) el.classList.add('active');
     
     const m = headerMeta[name] || headerMeta.panel;
@@ -984,6 +1136,10 @@ function switchModule(name, el) {
     const hTitle = document.getElementById('header-title');
     if (hIcon) hIcon.innerHTML = `<i class="fas ${m.icon}"></i>`;
     if (hTitle) hTitle.textContent = m.title;
+    
+    if (window.innerWidth <= 1024) {
+        document.body.classList.remove('sidebar-open');
+    }
 }
 
 // -- ACTIVIDADES TABS ------------------------------------------------------
@@ -1214,7 +1370,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 allowOutsideClick: false,
                 customClass: { popup: 'rounded-2xl' }
             }).then(() => {
-                window.location.href = '../../controllers/UsuarioController.php?accion=logout';
+                window.location.href = '../../controllers/UsuarioController.php?accion=logout&razon=inactividad';
             });
         }, TIMEOUT_MS);
     }

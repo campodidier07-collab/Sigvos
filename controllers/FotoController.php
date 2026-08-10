@@ -44,6 +44,14 @@ if ($accion === 'subir_cultivo') {
         $_SESSION['toast'] = ['text' => 'Solo JPG/PNG/WEBP hasta 5MB.', 'type' => 'error'];
         header('Location: ' . $redirect); exit;
     }
+    
+    // Guardar en la tabla de galería de fotos
+    $descripcion = trim($_POST['descripcion'] ?? '');
+    $db->prepare("INSERT INTO fotos_cultivo (id_cultivo, id_usuario, ruta, descripcion, fecha_captura)
+                  VALUES (:id, :u, :r, :d, NOW())")
+       ->execute([':id' => $id, ':u' => $id_usuario, ':r' => $ruta, ':d' => $descripcion]);
+
+    // Mantener la foto más reciente en cultivos.fotografia
     $db->prepare("UPDATE cultivos SET fotografia = :r, actualizado_en = NOW() WHERE id_cultivo = :id")
        ->execute([':r' => $ruta, ':id' => $id]);
 
@@ -89,9 +97,14 @@ if ($accion === 'subir_cultivo') {
         $_SESSION['toast'] = ['text' => 'Solo JPG/PNG/WEBP hasta 5MB.', 'type' => 'error'];
         header('Location: ' . $redirect); exit;
     }
+    $descripcion = trim($_POST['descripcion'] ?? '');
+    $db->prepare("INSERT INTO fotos_actividad (id_actividad, id_usuario, ruta, descripcion, fecha_captura)
+                  VALUES (:id, :u, :r, :d, NOW())")
+       ->execute([':id' => $id, ':u' => $id_usuario, ':r' => $ruta, ':d' => $descripcion]);
+
     $db->prepare("UPDATE actividades SET fotografia = :r, actualizado_en = NOW() WHERE id_actividad = :id")
        ->execute([':r' => $ruta, ':id' => $id]);
-    $_SESSION['toast'] = ['text' => 'Fotografía de la actividad actualizada.', 'type' => 'success'];
+    $_SESSION['toast'] = ['text' => 'Fotografía de la actividad agregada a la galería.', 'type' => 'success'];
 
 } elseif ($accion === 'eliminar_cultivo') {
     if (!$esAdmin) {
@@ -102,6 +115,19 @@ if ($accion === 'subir_cultivo') {
     if (!$id) {
         header('Location: ' . $redirect); exit;
     }
+
+    // Borrar fotos del historial físicamente
+    $stmtF = $db->prepare("SELECT ruta FROM fotos_cultivo WHERE id_cultivo = :id");
+    $stmtF->execute([':id' => $id]);
+    $fotos = $stmtF->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($fotos as $rutaF) {
+        if ($rutaF && file_exists($rootPath . '/' . $rutaF)) {
+            unlink($rootPath . '/' . $rutaF);
+        }
+    }
+    // Borrar registros de base de datos
+    $db->prepare("DELETE FROM fotos_cultivo WHERE id_cultivo = :id")->execute([':id' => $id]);
+
     $row = $db->prepare("SELECT fotografia FROM cultivos WHERE id_cultivo = :id LIMIT 1");
     $row->execute([':id' => $id]);
     $ruta = $row->fetchColumn();
@@ -184,6 +210,48 @@ if ($accion === 'subir_cultivo') {
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
     echo json_encode(['cultivos' => $rows]);
+    exit;
+
+} elseif ($accion === 'eliminar_foto_individual') {
+    $id_foto = (int)($_GET['id_foto'] ?? 0);
+    $tipo = $_GET['tipo'] ?? 'cultivo'; // 'cultivo' or 'actividad'
+    if (!$id_foto) {
+        header('Location: ' . $redirect); exit;
+    }
+    
+    $tabla = $tipo === 'actividad' ? 'fotos_actividad' : 'fotos_cultivo';
+    $columnaId = $tipo === 'actividad' ? 'id_actividad' : 'id_cultivo';
+    $tablaBase = $tipo === 'actividad' ? 'actividades' : 'cultivos';
+
+    $stmt = $db->prepare("SELECT ruta, $columnaId FROM $tabla WHERE id_foto = :id LIMIT 1");
+    $stmt->execute([':id' => $id_foto]);
+    $fotoInfo = $stmt->fetch(PDO::FETCH_ASSOC);
+    if ($fotoInfo) {
+        if (file_exists($rootPath . '/' . $fotoInfo['ruta'])) {
+            unlink($rootPath . '/' . $fotoInfo['ruta']);
+        }
+        $db->prepare("DELETE FROM $tabla WHERE id_foto = :id")->execute([':id' => $id_foto]);
+        
+        $stmtLast = $db->prepare("SELECT ruta FROM $tabla WHERE $columnaId = :id ORDER BY id_foto DESC LIMIT 1");
+        $stmtLast->execute([':id' => $fotoInfo[$columnaId]]);
+        $lastRuta = $stmtLast->fetchColumn() ?: null;
+        
+        $db->prepare("UPDATE $tablaBase SET fotografia = :r, actualizado_en = NOW() WHERE $columnaId = :id")
+           ->execute([':r' => $lastRuta, ':id' => $fotoInfo[$columnaId]]);
+    }
+    $_SESSION['toast'] = ['text' => 'Fotografía eliminada de la galería.', 'type' => 'success'];
+    header('Location: ' . $redirect); exit;
+
+} elseif ($accion === 'historial_cultivo') {
+    header('Content-Type: application/json; charset=utf-8');
+    $id = (int)($_GET['id'] ?? 0);
+    if (!$id) {
+        echo json_encode(['ok' => false, 'error' => 'ID inválido']); exit;
+    }
+    $stmt = $db->prepare("SELECT id_foto, ruta, descripcion, fecha_captura FROM fotos_cultivo WHERE id_cultivo = :id ORDER BY fecha_captura DESC, id_foto DESC");
+    $stmt->execute([':id' => $id]);
+    $fotos = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    echo json_encode(['ok' => true, 'fotos' => $fotos]);
     exit;
 
 } else {

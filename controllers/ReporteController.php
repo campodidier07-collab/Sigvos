@@ -95,8 +95,8 @@ function obtenerDatosReporte(PDO $db, string $tipo, string $desde, string $hasta
                     LEFT JOIN usuarios_lotes ul ON ul.id_lote = l.id_lote AND ul.activo = 1
                     LEFT JOIN usuarios u ON ul.id_usuario = u.id_usuario
                     WHERE c.estado != 'cosechado'
-                      AND c.fecha_cosecha_estimada BETWEEN CURDATE() AND :hasta";
-            $params = [':hasta' => $hasta];
+                      AND c.fecha_cosecha_estimada BETWEEN :desde AND :hasta";
+            $params = [':desde' => $desde, ':hasta' => $hasta];
             if ($id_tipo) { $sql .= " AND tc.id_tipo = :id_tipo"; $params[':id_tipo'] = $id_tipo; }
             $sql .= " ORDER BY c.fecha_cosecha_estimada ASC";
             break;

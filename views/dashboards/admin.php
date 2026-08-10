@@ -111,26 +111,28 @@ $ultimaSync = $db->prepare("SELECT finalizada_en FROM sincronizaciones WHERE id_
 $ultimaSync->execute([':u' => $_SESSION['id_usuario']]);
 $ultimaSyncFecha = $ultimaSync->fetchColumn() ?: null;
 $cultivosFoto = $db->query(
-    "SELECT c.id_cultivo, c.codigo, c.fotografia, c.estado,
+    "SELECT fc.id_foto, fc.id_cultivo, fc.ruta AS fotografia, fc.fecha_captura,
+            c.codigo, c.estado,
             l.identificador AS lote_id, l.nombre AS lote_nombre
-     FROM cultivos c
+     FROM fotos_cultivo fc
+     JOIN cultivos c ON fc.id_cultivo = c.id_cultivo
      JOIN lotes l ON c.id_lote = l.id_lote
-     WHERE c.activo_en_lote IS NOT NULL
-     ORDER BY c.codigo"
+     ORDER BY fc.fecha_captura DESC"
 )->fetchAll(PDO::FETCH_ASSOC);
 
 $actividadesFoto = $db->query(
-    "SELECT a.id_actividad, a.fotografia, a.descripcion, a.fecha_programada,
+    "SELECT fa.id_foto, fa.id_actividad, fa.ruta AS fotografia, fa.fecha_captura, fa.descripcion,
+            a.fecha_programada,
             ta.nombre AS tipo_actividad,
             l.identificador AS lote_id,
             u.nombre AS trabajador
-     FROM actividades a
+     FROM fotos_actividad fa
+     JOIN actividades a ON fa.id_actividad = a.id_actividad
      JOIN tipos_actividad ta ON a.id_tipo_actividad = ta.id_tipo_actividad
      JOIN cultivos c ON a.id_cultivo = c.id_cultivo
      JOIN lotes l ON c.id_lote = l.id_lote
-     LEFT JOIN usuarios u ON a.id_asignado_a = u.id_usuario
-     WHERE a.fotografia IS NOT NULL AND a.fotografia != ''
-     ORDER BY a.actualizado_en DESC"
+     LEFT JOIN usuarios u ON fa.id_usuario = u.id_usuario
+     ORDER BY fa.fecha_captura DESC"
 )->fetchAll(PDO::FETCH_ASSOC);
 
 // Datos para el calendario (actividades + cosechas)
@@ -248,6 +250,52 @@ document.addEventListener('DOMContentLoaded', () => {
                 <h2 class="text-2xl font-extrabold text-[#16332b]">Bienvenido, <?= $nombre_usuario ?></h2>
                 <p class="text-sm text-slate-500 mt-1">Vista completa del sistema SIGVOS.</p>
             </div>
+
+            <?php
+            $alertasAutomaticas = [];
+            $hoy = new DateTime();
+            foreach ($cultivos as $cItem) {
+                if ($cItem['estado'] !== 'cosechado') {
+                    $fechaC = new DateTime($cItem['fecha_cosecha_estimada']);
+                    $diffC = $hoy->diff($fechaC);
+                    $diasR = (int)$diffC->format('%r%a');
+                    if ($diasR >= 0 && $diasR <= 7) {
+                        $alertasAutomaticas[] = [
+                            'titulo' => '📅 Cosecha Próxima',
+                            'mensaje' => "El cultivo {$cItem['codigo']} ({$cItem['variedad_nombre']}) está a {$diasR} días de su cosecha estimada.",
+                            'icono' => 'fa-calendar-day',
+                            'color' => 'bg-purple-50 border-purple-200 text-purple-700'
+                        ];
+                    }
+                    $fechaS = new DateTime($cItem['fecha_siembra']);
+                    $diffS = $fechaS->diff($hoy);
+                    $diasS = (int)$diffS->format('%r%a');
+                    if ($diasS >= 10 && $diasS <= 20) {
+                        $alertasAutomaticas[] = [
+                            'titulo' => '🧪 Fertilización Recomendada',
+                            'mensaje' => "El cultivo {$cItem['codigo']} lleva {$diasS} días sembrado. Se sugiere control de abono.",
+                            'icono' => 'fa-flask',
+                            'color' => 'bg-amber-50 border-amber-200 text-amber-700'
+                        ];
+                    }
+                }
+            }
+            if (!empty($alertasAutomaticas)):
+            ?>
+            <div class="mb-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <?php foreach ($alertasAutomaticas as $al): ?>
+                <div class="border-l-4 rounded-r-2xl p-4 flex gap-3 items-start shadow-sm <?= $al['color'] ?> border-l-current bg-white">
+                    <div class="w-8 h-8 rounded-lg bg-current/10 flex items-center justify-center flex-shrink-0 text-current">
+                        <i class="fas <?= $al['icono'] ?> text-sm"></i>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <p class="text-sm font-bold truncate text-slate-800"><?= $al['titulo'] ?></p>
+                        <p class="text-xs mt-1 text-slate-600 leading-relaxed"><?= $al['mensaje'] ?></p>
+                    </div>
+                </div>
+                <?php endforeach; ?>
+            </div>
+            <?php endif; ?>
             <div class="hero-panel mb-6">
                 <div class="relative z-10 max-w-xl">
                     <p class="text-white/70 text-xs uppercase tracking-widest mb-2">Administración general</p>
@@ -403,6 +451,10 @@ document.addEventListener('DOMContentLoaded', () => {
                             <td class="px-5 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold <?= $cls ?>"><?= ucfirst($c['estado']) ?></span></td>
                             <td class="px-5 py-3">
                                 <div class="flex gap-2">
+                                    <button onclick="abrirHistorialFotos(<?= $c['id_cultivo'] ?>, '<?= htmlspecialchars(addslashes($c['codigo'])) ?>')"
+                                        class="text-xs bg-emerald-50 text-emerald-600 hover:bg-emerald-100 px-3 py-1.5 rounded-lg font-semibold transition flex items-center gap-1">
+                                        <i class="fas fa-images"></i> Historial
+                                    </button>
                                     <button onclick='abrirEditarCultivo(<?= htmlspecialchars(json_encode($c)) ?>)'
                                         class="text-xs bg-blue-50 text-blue-600 hover:bg-blue-100 px-3 py-1.5 rounded-lg font-semibold transition">
                                         <i class="fas fa-pen mr-1"></i>Editar
@@ -535,7 +587,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Variedad *</label>
                             <select name="id_variedad" id="ec_id_variedad" required onchange="calcularCosechaEditar()"
                                 class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none">
-                                <option value="">— Seleccionar variedad —</option>
+                                <option value="">Seleccionar variedad</option>
                                 <?php
                                 $tipoActual = '';
                                 foreach ($variedades as $v):
@@ -651,13 +703,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         <?php foreach ($lotes as $l): ?>
                         <tr class="hover:bg-[#f9fefb] transition">
                             <td class="px-5 py-3">
-                                <?php if (!empty($l['fotografia'])): ?>
-                                <?php $fotoUrlLote = '/Gsigvos/public/storage/fotos/' . basename($l['fotografia']); ?>
+                                <?php $fotoVal = $l['fotografia'] ?? $l['Fotografia'] ?? null; ?>
+                                <?php if (!empty($fotoVal)): ?>
+                                <?php $fotoUrlLote = '/Gsigvos/public/storage/fotos/' . trim(basename($fotoVal)); ?>
                                 <img src="<?= htmlspecialchars($fotoUrlLote) ?>" alt="Lote"
                                     class="w-10 h-10 object-cover rounded-lg shadow-sm cursor-pointer hover:opacity-80 transition"
-                                    onclick="abrirVisorImagen('<?= htmlspecialchars($fotoUrlLote) ?>', 'Lote: <?= htmlspecialchars($l['nombre']) ?>', 'ID: <?= htmlspecialchars($l['identificador']) ?> - <?= htmlspecialchars($l['ubicacion']) ?>')"
-                                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
-                                <div style="display:none" class="w-10 h-10 bg-gray-100 rounded-lg border border-gray-200 flex items-center justify-center text-gray-400"><i class="fas fa-map text-sm"></i></div>
+                                    onclick="abrirVisorImagen('<?= htmlspecialchars($fotoUrlLote) ?>', 'Lote: <?= htmlspecialchars($l['nombre']) ?>', 'ID: <?= htmlspecialchars($l['identificador']) ?> - <?= htmlspecialchars($l['ubicacion']) ?>')">
                                 <?php else: ?>
                                 <div class="w-10 h-10 bg-gray-100 rounded-lg border border-gray-200 flex items-center justify-center text-gray-400"><i class="fas fa-map text-sm"></i></div>
                                 <?php endif; ?>
@@ -808,7 +859,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div>
                             <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Tipo de cultivo</label>
                             <select name="id_tipo_preferido" id="edit_id_tipo" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none">
-                                <option value="">— Sin preferencia —</option>
+                                <option value="">Sin preferencia</option>
                                 <?php foreach ($tiposCultivo as $t): ?>
                                 <option value="<?= $t['id_tipo'] ?>"><?= htmlspecialchars($t['nombre']) ?></option>
                                 <?php endforeach; ?>
@@ -1073,6 +1124,50 @@ document.addEventListener('DOMContentLoaded', () => {
                 <i class="fas fa-calendar-days text-5xl text-slate-200 mb-4 block"></i>
                 <p class="text-slate-400 text-sm">No hay actividades registradas aón.</p>
             </div>
+            <!-- Filtros de Actividades -->
+            <div class="mb-6 flex flex-wrap gap-4 bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
+                <div class="flex-1 min-w-[200px]">
+                    <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Filtrar por Cultivo</label>
+                    <select id="filtro-act-cultivo" onchange="filtrarTablaActividades()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-400">
+                        <option value="">Todos los cultivos</option>
+                        <?php 
+                        $cultivosUnicos = [];
+                        foreach ($actividades as $actItem) {
+                            $cultivosUnicos[$actItem['id_cultivo']] = $actItem['cultivo_codigo'];
+                        }
+                        foreach ($cultivosUnicos as $cid => $ccod):
+                        ?>
+                        <option value="<?= htmlspecialchars($ccod) ?>"><?= htmlspecialchars($ccod) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="flex-1 min-w-[200px]">
+                    <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Filtrar por Tipo</label>
+                    <select id="filtro-act-tipo" onchange="filtrarTablaActividades()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-400">
+                        <option value="">Todos los tipos</option>
+                        <?php 
+                        $tiposUnicos = [];
+                        foreach ($actividades as $actItem) {
+                            $tiposUnicos[$actItem['tipo_actividad']] = true;
+                        }
+                        foreach (array_keys($tiposUnicos) as $tname):
+                        ?>
+                        <option value="<?= htmlspecialchars($tname) ?>"><?= htmlspecialchars($tname) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="flex-1 min-w-[200px]">
+                    <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Filtrar por Estado</label>
+                    <select id="filtro-act-estado" onchange="filtrarTablaActividades()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-400">
+                        <option value="">Todos los estados</option>
+                        <option value="pendiente">Pendiente</option>
+                        <option value="en_proceso">En Proceso</option>
+                        <option value="completada">Completada</option>
+                        <option value="cancelada">Cancelada</option>
+                    </select>
+                </div>
+            </div>
+
             <?php else: ?>
             <div class="glass-card rounded-2xl overflow-hidden">
                 <table class="w-full text-sm">
@@ -1083,7 +1178,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <?php endforeach; ?>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-[#f0fdf4]">
+                    <tbody id="tabla-actividades-body" class="divide-y divide-[#f0fdf4]">
                         <?php
                         $badgeAct = [
                             'pendiente'  => 'bg-amber-100 text-amber-700',
@@ -1094,7 +1189,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         foreach ($actividades as $a):
                             $cls = $badgeAct[$a['estado']] ?? 'bg-slate-100 text-slate-600';
                         ?>
-                        <tr class="hover:bg-[#f9fefb] transition">
+                        <tr class="hover:bg-[#f9fefb] transition"
+                            data-cultivo="<?= htmlspecialchars($a['cultivo_codigo']) ?>"
+                            data-tipo="<?= htmlspecialchars($a['tipo_actividad']) ?>"
+                            data-estado="<?= htmlspecialchars($a['estado']) ?>">
                             <td class="px-5 py-3 font-semibold text-[#065f46]"><?= htmlspecialchars($a['tipo_actividad']) ?></td>
                             <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($a['cultivo_codigo']) ?></td>
                             <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars($a['lote_id'] . ' — ' . $a['lote_nombre']) ?></td>
@@ -1184,7 +1282,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     <div>
                         <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Descripción *</label>
-                        <input type="text" name="descripcion" required maxlength="500" placeholder="Describe la actividad a realizar..."
+                        <input type="text" name="descripcion" required minlength="10" maxlength="500" placeholder="Describe la actividad a realizar..."
                             class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none">
                     </div>
 
@@ -1223,6 +1321,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     <div class="grid grid-cols-2 gap-5">
                         <div>
+                            <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Cultivo *</label>
+                            <select name="id_cultivo" id="ea_cultivo" required class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none">
+                                <option value=""> Seleccionar cultivo </option>
+                                <?php foreach ($cultivosActivos as $c): ?>
+                                <option value="<?= $c['id_cultivo'] ?>"><?= htmlspecialchars($c['codigo'] . ' — ' . $c['lote_id'] . ' ' . $c['lote_nombre']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div>
                             <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Tipo de actividad *</label>
                             <select name="id_tipo_actividad" id="ea_tipo" required class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none">
                                 <option value=""> Seleccionar </option>
@@ -1231,6 +1338,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <?php endforeach; ?>
                             </select>
                         </div>
+                    </div>
                         <div>
                             <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Estado *</label>
                             <select name="estado" id="ea_estado" required class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none">
@@ -1240,7 +1348,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <option value="cancelada">Cancelada</option>
                             </select>
                         </div>
-                    </div>
+                    
 
                     <div class="grid grid-cols-2 gap-5">
                         <div>
@@ -1445,11 +1553,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
             <!-- Fotos por cultivo -->
             <h3 class="font-bold text-[#16332b] mb-3">Por cultivo</h3>
-            <?php $conFoto = array_filter($cultivosFoto, fn($c) => !empty($c['fotografia'])); ?>
+            <?php $conFoto = $cultivosFoto; ?>
             <?php if (empty($conFoto)): ?>
             <div class="glass-card rounded-2xl p-8 text-center mb-5">
                 <i class="fas fa-seedling text-4xl text-slate-200 mb-3 block"></i>
-                <p class="text-slate-400 text-sm">Ningón cultivo tiene fotografía aón.</p>
+                <p class="text-slate-400 text-sm">Ningún cultivo tiene fotografía aún.</p>
             </div>
             <?php else: ?>
             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4 mb-6">
@@ -1461,20 +1569,23 @@ document.addEventListener('DOMContentLoaded', () => {
                         <form action="../../controllers/FotoController.php" method="POST" enctype="multipart/form-data" onclick="event.stopPropagation()">
                             <input type="hidden" name="accion" value="subir_cultivo">
                             <input type="hidden" name="id_cultivo" value="<?= $c['id_cultivo'] ?>">
-                            <label class="bg-blue-500 hover:bg-blue-600 text-white text-[10px] px-2 py-1 rounded-lg font-semibold cursor-pointer transition">
+                            <label class="bg-blue-500 hover:bg-blue-600 text-white text-[10px] px-2 py-1 rounded-lg font-semibold cursor-pointer transition" title="Subir otra foto a este cultivo">
                                 <i class="fas fa-pen"></i>
                                 <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="this.form.submit()">
                             </label>
                         </form>
                         <a href="#"
-                            onclick="event.stopPropagation(); confirmarEliminarFoto('../../controllers/FotoController.php?accion=eliminar_cultivo&id=<?= $c['id_cultivo'] ?>')"
-                            class="bg-red-500 hover:bg-red-600 text-white text-[10px] px-2 py-1 rounded-lg font-semibold transition">
+                            onclick="event.stopPropagation(); confirmarEliminarFoto('../../controllers/FotoController.php?accion=eliminar_foto_individual&tipo=cultivo&id_foto=<?= $c['id_foto'] ?>')"
+                            class="bg-red-500 hover:bg-red-600 text-white text-[10px] px-2 py-1 rounded-lg font-semibold transition" title="Eliminar foto">
                             <i class="fas fa-trash"></i>
                         </a>
                     </div>
-                    <div class="absolute bottom-0 left-0 right-0 bg-black/50 px-2 py-1.5">
-                        <p class="text-white text-[10px] font-semibold truncate"><?= htmlspecialchars($c['codigo']) ?></p>
-                        <p class="text-white/60 text-[9px]"><?= htmlspecialchars($c['lote_id']) ?></p>
+                    <div class="absolute bottom-0 left-0 right-0 bg-black/50 px-2 py-1.5 flex justify-between items-end">
+                        <div>
+                            <p class="text-white text-[10px] font-semibold truncate"><?= htmlspecialchars($c['codigo']) ?></p>
+                            <p class="text-white/60 text-[9px]"><?= htmlspecialchars($c['lote_id']) ?></p>
+                        </div>
+                        <p class="text-white/80 text-[8px]"><?= date('d/m/Y', strtotime($c['fecha_captura'])) ?></p>
                     </div>
                 </div>
                 <?php endforeach; ?>
@@ -1486,7 +1597,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <?php if (empty($actividadesFoto)): ?>
             <div class="glass-card rounded-2xl p-8 text-center">
                 <i class="fas fa-calendar-days text-4xl text-slate-200 mb-3 block"></i>
-                <p class="text-slate-400 text-sm">Ninguna actividad tiene fotografía aón.</p>
+                <p class="text-slate-400 text-sm">Ninguna actividad tiene fotografía aún.</p>
             </div>
             <?php else: ?>
             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
@@ -1494,16 +1605,27 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="group relative rounded-2xl overflow-hidden bg-slate-100 aspect-square cursor-pointer"
                     onclick="verFoto('../../<?= htmlspecialchars($a['fotografia']) ?>','<?= htmlspecialchars(addslashes($a['tipo_actividad'] . ' — ' . $a['lote_id'])) ?>')">
                     <img src="../../<?= htmlspecialchars($a['fotografia']) ?>" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
-                    <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex flex-col items-end justify-start p-2">
+                    <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex flex-col items-end justify-start p-2 gap-1">
+                        <form action="../../controllers/FotoController.php" method="POST" enctype="multipart/form-data" onclick="event.stopPropagation()">
+                            <input type="hidden" name="accion" value="subir_actividad">
+                            <input type="hidden" name="id_actividad" value="<?= $a['id_actividad'] ?>">
+                            <label class="bg-blue-500 hover:bg-blue-600 text-white text-[10px] px-2 py-1 rounded-lg font-semibold cursor-pointer transition" title="Subir otra foto a esta actividad">
+                                <i class="fas fa-pen"></i>
+                                <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="this.form.submit()">
+                            </label>
+                        </form>
                         <a href="#"
-                            onclick="event.stopPropagation(); confirmarEliminarFoto('../../controllers/FotoController.php?accion=eliminar_actividad&id=<?= $a['id_actividad'] ?>')"
-                            class="bg-red-500 hover:bg-red-600 text-white text-[10px] px-2 py-1 rounded-lg font-semibold transition">
+                            onclick="event.stopPropagation(); confirmarEliminarFoto('../../controllers/FotoController.php?accion=eliminar_foto_individual&tipo=actividad&id_foto=<?= $a['id_foto'] ?>')"
+                            class="bg-red-500 hover:bg-red-600 text-white text-[10px] px-2 py-1 rounded-lg font-semibold transition" title="Eliminar foto">
                             <i class="fas fa-trash"></i>
                         </a>
                     </div>
-                    <div class="absolute bottom-0 left-0 right-0 bg-black/50 px-2 py-1.5">
-                        <p class="text-white text-[10px] font-semibold truncate"><?= htmlspecialchars($a['tipo_actividad']) ?></p>
-                        <p class="text-white/60 text-[9px]"><?= $a['fecha_programada'] ? date('d/m/Y', strtotime($a['fecha_programada'])) : '' ?></p>
+                    <div class="absolute bottom-0 left-0 right-0 bg-black/50 px-2 py-1.5 flex justify-between items-end">
+                        <div class="min-w-0 pr-1">
+                            <p class="text-white text-[10px] font-semibold truncate"><?= htmlspecialchars($a['tipo_actividad']) ?></p>
+                            <p class="text-white/60 text-[9px]"><?= $a['fecha_programada'] ? date('d/m/Y', strtotime($a['fecha_programada'])) : '' ?></p>
+                        </div>
+                        <p class="text-white/80 text-[8px] whitespace-nowrap"><?= date('d/m/Y', strtotime($a['fecha_captura'])) ?></p>
                     </div>
                 </div>
                 <?php endforeach; ?>
@@ -1565,11 +1687,17 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
 
                     <div>
-                        <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Foto * (JPG/PNG/WEBP, móx 5MB)</label>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Foto * (JPG/PNG/WEBP, máx 5MB)</label>
                         <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" required
                             class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm"
                             onchange="previsualizarFoto(this)">
                         <img id="foto-preview" src="" alt="" class="hidden mt-3 rounded-xl max-h-40 object-cover w-full">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Descripción</label>
+                        <input type="text" name="descripcion" placeholder="Ej: Semana 3 de crecimiento, buen desarrollo de hojas..."
+                            class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-emerald-400 focus:outline-none">
                     </div>
 
                     <div class="flex gap-3 pt-2">
@@ -1578,6 +1706,28 @@ document.addEventListener('DOMContentLoaded', () => {
                         <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#10b981] hover:bg-[#059669] text-white text-sm font-semibold transition">Subir</button>
                     </div>
                 </form>
+            </div>
+        </div>
+
+        <!-- MODAL: Historial de Fotos de Cultivo -->
+        <div id="modal-historial-fotos" style="display:none" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl mx-4 p-10 flex flex-col max-h-[90vh]">
+                <div class="flex items-center justify-between mb-6 border-b pb-4 flex-shrink-0">
+                    <div>
+                        <h3 class="text-xl font-bold text-[#065f46]" id="historial-titulo">Historial de Progreso</h3>
+                        <p class="text-xs text-slate-500 mt-1">Evolución progresiva mediante registro fotográfico</p>
+                    </div>
+                    <button onclick="document.getElementById('modal-historial-fotos').classList.add('hidden'); document.getElementById('modal-historial-fotos').style.display='none'" class="text-gray-400 hover:text-gray-600 text-xl">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                
+                <div id="historial-fotos-lista" class="flex-1 overflow-y-auto space-y-6 pr-2">
+                    <div class="text-center py-12 text-slate-400">
+                        <i class="fas fa-spinner fa-spin text-3xl mb-3"></i>
+                        <p class="text-sm">Cargando galería de progreso...</p>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -2237,6 +2387,10 @@ function switchModule(name, el) {
     document.querySelectorAll('.module').forEach(m => m.classList.remove('active'));
     document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
     target.classList.add('active');
+    
+    // Reset scroll position to top to avoid blank spaces if previous module was taller
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
     if (el) el.classList.add('active');
     const m = headerMeta[name] || headerMeta.panel;
     const iconEl = document.getElementById('header-icon');
@@ -2833,6 +2987,7 @@ function abrirModalActividad(fechaStr) {
 
 function abrirEditarActividad(a) {
     document.getElementById('ea_id').value            = a.id_actividad;
+    document.getElementById('ea_cultivo').value       = a.id_cultivo ?? '';
     document.getElementById('ea_tipo').value          = a.id_tipo_actividad ?? '';
     document.getElementById('ea_estado').value        = a.estado ?? 'pendiente';
     document.getElementById('ea_trabajador').value    = a.id_asignado_a ?? '';
@@ -2990,13 +3145,13 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 <!-- Visor de Imágenes -->
-<div id="modal-visor-imagen" style="display:none" class="hidden fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-    <div class="relative max-w-4xl w-full flex flex-col items-center">
-        <button onclick="document.getElementById('modal-visor-imagen').classList.add('hidden'); document.getElementById('modal-visor-imagen').style.display='none'" class="absolute -top-12 right-0 text-white hover:text-gray-300 text-3xl">
-            <i class="fas fa-times"></i>
-        </button>
-        <img id="visor-img" src="" alt="Vista ampliada" class="max-h-[80vh] object-contain rounded-xl shadow-2xl mb-4">
-        <div class="bg-white/10 backdrop-blur-md text-white px-6 py-3 rounded-2xl text-center max-w-lg">
+<div id="modal-visor-imagen" style="display:none" class="hidden fixed inset-0 z-[999] flex items-center justify-center bg-black/80 backdrop-blur-md p-4" onclick="document.getElementById('modal-visor-imagen').classList.add('hidden'); document.getElementById('modal-visor-imagen').style.display='none'">
+    <button onclick="document.getElementById('modal-visor-imagen').classList.add('hidden'); document.getElementById('modal-visor-imagen').style.display='none'" class="absolute top-4 right-4 md:top-8 md:right-8 text-white hover:text-gray-200 text-2xl md:text-3xl z-[1000] bg-black/50 hover:bg-black/80 w-10 h-10 md:w-14 md:h-14 rounded-full flex items-center justify-center transition cursor-pointer">
+        <i class="fas fa-times"></i>
+    </button>
+    <div class="relative max-w-3xl w-full mx-4 flex flex-col items-center" onclick="event.stopPropagation()">
+        <img id="visor-img" src="" alt="Vista ampliada" class="w-auto max-w-full rounded-2xl shadow-2xl max-h-[75vh] object-contain">
+        <div class="bg-white/10 backdrop-blur-md text-white px-6 py-3 rounded-2xl text-center mt-4 w-full">
             <h4 id="visor-titulo" class="font-bold text-lg"></h4>
             <p id="visor-desc" class="text-sm text-gray-300"></p>
         </div>
@@ -3081,7 +3236,7 @@ window.addEventListener('online', () => {
                 allowOutsideClick: false,
                 customClass: { popup: 'rounded-2xl' }
             }).then(() => {
-                window.location.href = '../../controllers/UsuarioController.php?accion=logout';
+                window.location.href = '../../controllers/UsuarioController.php?accion=logout&razon=inactividad';
             });
         }, TIMEOUT_MS);
     }
@@ -3097,6 +3252,111 @@ window.addEventListener('online', () => {
 <!-- === BUSCADOR GLOBAL — DP-9 === -->
 <script>
 let debounceTimeout;
+
+document.addEventListener('DOMContentLoaded', () => {
+    const bgInput = document.getElementById('buscador-global');
+    if (bgInput) {
+        bgInput.addEventListener('focus', cargarHistorialReciente);
+        bgInput.addEventListener('input', (e) => {
+            if (e.target.value.length < 2) {
+                cargarHistorialReciente();
+            }
+        });
+    }
+});
+
+function cargarHistorialReciente() {
+    const resDiv = document.getElementById('resultados-busqueda');
+    const input = document.getElementById('buscador-global');
+    if (!input || input.value.length >= 2) return;
+
+    fetch('../../controllers/BusquedaController.php?accion=historial')
+        .then(r => r.json())
+        .then(data => {
+            if (!data.ok || !data.historial || data.historial.length === 0) {
+                resDiv.innerHTML = '<div class="p-4 text-xs text-slate-400 text-center"><i class="fas fa-history mr-1"></i> Sin búsquedas recientes</div>';
+                resDiv.classList.remove('hidden');
+                return;
+            }
+            let html = '<div class="px-4 py-2 bg-slate-50 text-[10px] font-bold text-slate-400 uppercase border-b border-slate-100 flex items-center gap-1.5"><i class="fas fa-history"></i> Búsquedas Recientes</div>';
+            data.historial.forEach(h => {
+                html += `
+                    <div class="px-4 py-2.5 hover:bg-slate-50 border-b border-slate-100 flex items-center justify-between cursor-pointer" onclick="ejecutarBusquedaRapida('${h.termino.replace(/'/g, "\\'")}')">
+                        <div class="flex items-center gap-2">
+                            <i class="fas fa-magnifying-glass text-slate-300 text-xs"></i>
+                            <span class="text-xs font-medium text-slate-600">${h.termino}</span>
+                        </div>
+                        <span class="text-[10px] text-slate-300">${new Date(h.fecha).toLocaleDateString('es-CO')}</span>
+                    </div>
+                `;
+            });
+            resDiv.innerHTML = html;
+            resDiv.classList.remove('hidden');
+        }).catch(() => {});
+}
+
+function ejecutarBusquedaRapida(term) {
+    const input = document.getElementById('buscador-global');
+    if (input) input.value = term;
+    buscarGlobal(term);
+}
+
+function abrirBusquedaAvanzada() {
+    document.getElementById('modal-busqueda-avanzada').classList.remove('hidden');
+    document.getElementById('modal-busqueda-avanzada').style.display = '';
+}
+
+function realizarBusquedaAvanzada(event) {
+    event.preventDefault();
+    const query = document.getElementById('ba-query').value;
+    const tipo = document.getElementById('ba-tipo').value || 'todos';
+    const desde = document.getElementById('ba-desde').value;
+    const hasta = document.getElementById('ba-hasta').value;
+    
+    const resultsDiv = document.getElementById('ba-resultados');
+    resultsDiv.innerHTML = `
+        <div class="text-center py-6 text-slate-400">
+            <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
+            <p class="text-xs">Buscando...</p>
+        </div>
+    `;
+    
+    let url = `../../controllers/BusquedaController.php?q=${encodeURIComponent(query)}&tipo=${encodeURIComponent(tipo)}`;
+    if (desde) url += `&desde=${encodeURIComponent(desde)}`;
+    if (hasta) url += `&hasta=${encodeURIComponent(hasta)}`;
+    
+    fetch(url)
+        .then(r => r.json())
+        .then(data => {
+            if (!data.ok || !data.resultados || data.resultados.length === 0) {
+                resultsDiv.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">No se encontraron resultados con los filtros aplicados.</p>';
+                return;
+            }
+            let html = '';
+            data.resultados.forEach(r => {
+                html += `
+                    <div class="py-3 flex items-center gap-3">
+                        <div class="w-8 h-8 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600 flex-shrink-0">
+                            <i class="fas fa-${r.tipo_resultado === 'cultivo' ? 'seedling' : 'clipboard-list'} text-sm"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-sm font-bold text-slate-800 truncate">${r.titulo}</p>
+                            <p class="text-xs text-slate-500 truncate">${r.subtitulo}</p>
+                        </div>
+                        <div class="flex-shrink-0 text-right">
+                            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 uppercase">${r.tipo_resultado}</span>
+                        </div>
+                    </div>
+                `;
+            });
+            resultsDiv.innerHTML = html;
+        })
+        .catch(e => {
+            console.error(e);
+            resultsDiv.innerHTML = '<p class="text-xs text-red-500 text-center py-6">Error al realizar la búsqueda.</p>';
+        });
+}
+
 function buscarGlobal(q) {
     clearTimeout(debounceTimeout);
     const resDiv = document.getElementById('resultados-busqueda');
@@ -3139,6 +3399,185 @@ document.addEventListener('click', (e) => {
         resDiv.classList.add('hidden');
     }
 });
+
+function filtrarTablaActividades() {
+    const filtroCultivo = document.getElementById('filtro-act-cultivo').value.toLowerCase();
+    const filtroTipo = document.getElementById('filtro-act-tipo').value.toLowerCase();
+    const filtroEstado = document.getElementById('filtro-act-estado').value.toLowerCase();
+    
+    const rows = document.querySelectorAll('#tabla-actividades-body tr');
+    rows.forEach(row => {
+        const cultivo = (row.dataset.cultivo || '').toLowerCase();
+        const tipo = (row.dataset.tipo || '').toLowerCase();
+        const estado = (row.dataset.estado || '').toLowerCase();
+        
+        const matchCultivo = !filtroCultivo || cultivo === filtroCultivo;
+        const matchTipo = !filtroTipo || tipo === filtroTipo;
+        const matchEstado = !filtroEstado || estado === filtroEstado;
+        
+        if (matchCultivo && matchTipo && matchEstado) {
+            row.classList.remove('hidden');
+        } else {
+            row.classList.add('hidden');
+        }
+    });
+}
+
+// DP-3 C3: KPIs dinámicos
+setInterval(() => {
+    fetch(`../../controllers/KpiController.php`)
+        .then(r => r.json())
+        .then(data => {
+            if(data.ok) {
+                const kC = document.getElementById('kpi-hero-cultivos');
+                if (kC) kC.textContent = data.cultivos_activos;
+                const kP = document.getElementById('kpi-hero-productores');
+                if (kP) kP.textContent = data.productores_activos;
+                const kPe = document.getElementById('kpi-hero-pendientes');
+                if (kPe) kPe.textContent = data.act_pendientes;
+                
+                const cC = document.getElementById('kpi-card-cultivos');
+                if (cC) cC.textContent = data.cultivos_activos;
+                const cP = document.getElementById('kpi-card-productores');
+                if (cP) cP.textContent = data.productores_activos;
+                const cPe = document.getElementById('kpi-card-pendientes');
+                if (cPe) cPe.textContent = data.act_pendientes;
+                const cCo = document.getElementById('kpi-card-cosechas');
+                if (cCo) cCo.textContent = data.cosechas_mes;
+            }
+        }).catch(() => {});
+}, 30000);
+
+// DP-3 C6: Funcionalidad en modo offline
+window.addEventListener('offline', () => {
+    const ind = document.getElementById('offline-indicator');
+    if (ind) { ind.classList.remove('hidden'); ind.classList.add('flex'); }
+});
+window.addEventListener('online', () => {
+    const ind = document.getElementById('offline-indicator');
+    if (ind) { ind.classList.add('hidden'); ind.classList.remove('flex'); }
+});
+
+// DP-9: Buscador Global
+let buscadorTimeout;
+function buscarGlobal(q) {
+    clearTimeout(buscadorTimeout);
+    const cont = document.getElementById('resultados-busqueda');
+    if(q.length < 2) {
+        cont.classList.add('hidden');
+        cont.innerHTML = '';
+        return;
+    }
+    buscadorTimeout = setTimeout(() => {
+        fetch(`../../controllers/BusquedaController.php?q=${encodeURIComponent(q)}`)
+            .then(r => r.json())
+            .then(data => {
+                if(!data.ok || data.resultados.length === 0) {
+                    cont.innerHTML = '<div class="p-3 text-sm text-gray-500">No hay resultados.</div>';
+                } else {
+                    let html = '';
+                    data.resultados.forEach(res => {
+                        let icon = res.tipo_resultado === 'cultivo' ? 'fa-seedling text-emerald-500' : 'fa-clipboard-list text-blue-500';
+                        let href = res.tipo_resultado === 'cultivo' ? `#cultivos` : `#actividades`;
+                        html += `
+                        <a href="${href}" onclick="cerrarBuscador()" class="flex items-center gap-3 p-3 hover:bg-slate-50 border-b border-slate-100 transition">
+                            <div class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center"><i class="fas ${icon}"></i></div>
+                            <div>
+                                <p class="text-sm font-semibold text-slate-700">${res.titulo}</p>
+                                <p class="text-xs text-slate-400">${res.subtitulo}</p>
+                            </div>
+                        </a>`;
+                    });
+                    cont.innerHTML = html;
+                }
+                cont.classList.remove('hidden');
+            });
+    }, 300);
+}
+
+function cerrarBuscador() {
+    document.getElementById('resultados-busqueda').classList.add('hidden');
+}
+
+document.addEventListener('click', e => {
+    if(!e.target.closest('#buscador-global') && !e.target.closest('#resultados-busqueda')) {
+        cerrarBuscador();
+    }
+});
+
+document.addEventListener('keydown', e => {
+    if ((e.ctrlKey && e.key === 'k') || (e.key === '/' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA')) {
+        e.preventDefault();
+        document.getElementById('buscador-global').focus();
+    }
+});
+
+function abrirBusquedaAvanzada() {
+    document.getElementById('modal-busqueda-avanzada').classList.remove('hidden');
+    document.getElementById('modal-busqueda-avanzada').style.display = 'flex';
+}
+
+function realizarBusquedaAvanzada(e) {
+    e.preventDefault();
+    const q = document.getElementById('ba-query').value;
+    const tipo = document.getElementById('ba-tipo').value;
+    const desde = document.getElementById('ba-desde').value;
+    const hasta = document.getElementById('ba-hasta').value;
+    
+    fetch(`../../controllers/BusquedaController.php?q=${encodeURIComponent(q)}&tipo=${tipo}&desde=${desde}&hasta=${hasta}`)
+        .then(r => r.json())
+        .then(data => {
+            const cont = document.getElementById('ba-resultados');
+            if(!data.ok || data.resultados.length === 0) {
+                cont.innerHTML = '<p class="text-sm text-gray-500 p-4 text-center">No hay resultados con estos filtros.</p>';
+            } else {
+                let html = '';
+                data.resultados.forEach(res => {
+                    let icon = res.tipo_resultado === 'cultivo' ? 'fa-seedling text-emerald-500' : 'fa-clipboard-list text-blue-500';
+                    let href = res.tipo_resultado === 'cultivo' ? `#cultivos` : `#actividades`;
+                    html += `
+                    <a href="${href}" onclick="document.getElementById('modal-busqueda-avanzada').classList.add('hidden');" class="flex items-center gap-3 p-3 hover:bg-slate-50 border-b border-slate-100 transition">
+                        <div class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center"><i class="fas ${icon}"></i></div>
+                        <div>
+                            <p class="text-sm font-semibold text-slate-700">${res.titulo}</p>
+                            <p class="text-xs text-slate-400">${res.subtitulo}</p>
+                        </div>
+                    </a>`;
+                });
+                cont.innerHTML = html;
+            }
+        });
+}
+</script>
+<!-- === CIERRE DE SESIÓN POR INACTIVIDAD (10 minutos) — DP-1 C4 === -->
+<script>
+(function() {
+    const TIMEOUT_MS = 10 * 60 * 1000; // 10 minutos
+    let timer;
+
+    function resetTimer() {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            Swal.fire({
+                title: 'Sesión expirada',
+                text: 'Tu sesión se cerró por inactividad.',
+                icon: 'warning',
+                confirmButtonColor: '#065f46',
+                confirmButtonText: 'Ir al login',
+                allowOutsideClick: false,
+                customClass: { popup: 'rounded-2xl' }
+            }).then(() => {
+                window.location.href = '../../controllers/UsuarioController.php?accion=logout&razon=inactividad';
+            });
+        }, TIMEOUT_MS);
+    }
+
+    ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(ev => {
+        document.addEventListener(ev, resetTimer, { passive: true });
+    });
+
+    resetTimer();
+})();
 </script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 $rootPath = dirname(__DIR__);
 if (!empty($_GET['PHPSESSID']) && session_status() === PHP_SESSION_NONE) {
     session_id(preg_replace('/[^a-zA-Z0-9,-]/', '', $_GET['PHPSESSID']));
@@ -30,14 +30,52 @@ switch ($accion) {
         header('Location: ' . $redirect); exit;
 
     case 'sincronizar':
-        // Registra sincronización manual
-        $stmt = $db->prepare(
-            "INSERT INTO sincronizaciones (id_usuario, dispositivo, tipo, estado, registros_subidos, registros_descargados, iniciada_en, finalizada_en)
-             VALUES (:u, 'Web', 'manual', 'completada', 0, 0, NOW(), NOW())"
-        );
-        $stmt->execute([':u' => $id_usuario]);
-        $_SESSION['toast'] = ['text' => 'Sincronización completada correctamente.', 'type' => 'success'];
-        $_SESSION['ultima_sync'] = date('Y-m-d H:i:s');
+        $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
+        try {
+            $db->beginTransaction();
+            
+            // Simular conflicto o error de sync
+            if (isset($_GET['fail']) && $_GET['fail'] === '1') {
+                throw new Exception("Error de red: no se pudo establecer conexión con el servidor central.");
+            }
+            $db->query("SELECT 1");
+            
+            $db->commit();
+            
+            $stmt = $db->prepare(
+                "INSERT INTO sincronizaciones (id_usuario, dispositivo, tipo, estado, registros_subidos, registros_descargados, iniciada_en, finalizada_en)
+                 VALUES (:u, 'Web', 'manual', 'completada', 0, 0, NOW(), NOW())"
+            );
+            $stmt->execute([':u' => $id_usuario]);
+            
+            $msg = 'Sincronización completada correctamente.';
+            if ($isAjax) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['ok' => true, 'mensaje' => $msg, 'fecha' => date('d/m/Y H:i')]);
+                exit;
+            }
+            $_SESSION['toast'] = ['text' => $msg, 'type' => 'success'];
+            $_SESSION['ultima_sync'] = date('Y-m-d H:i:s');
+        } catch (Exception $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            
+            $stmt = $db->prepare(
+                "INSERT INTO sincronizaciones (id_usuario, dispositivo, tipo, estado, registros_subidos, registros_descargados, iniciada_en, finalizada_en, mensaje_error)
+                 VALUES (:u, 'Web', 'manual', 'fallida', 0, 0, NOW(), NOW(), :err)"
+            );
+            $stmt->execute([':u' => $id_usuario, ':err' => $e->getMessage()]);
+            
+            $errMsg = 'Error en la sincronización: ' . $e->getMessage() . '. Puedes reintentar.';
+            if ($isAjax) {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(500);
+                echo json_encode(['ok' => false, 'error' => $errMsg]);
+                exit;
+            }
+            $_SESSION['toast'] = ['text' => $errMsg, 'type' => 'error'];
+        }
         header('Location: ' . $redirect); exit;
 
     default:

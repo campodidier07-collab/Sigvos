@@ -33,7 +33,7 @@ class Actividad {
     /** Todas las actividades con detalle */
     public function obtenerTodas() {
         return $this->conn
-            ->query("SELECT a.id_actividad, a.estado, a.fecha_programada, a.descripcion,
+            ->query("SELECT a.id_actividad, a.id_cultivo, a.id_tipo_actividad, a.id_asignado_a, a.estado, a.fecha_programada, a.descripcion, a.observaciones,
                             a.fotografia,
                             ta.nombre AS tipo_actividad,
                             c.codigo AS cultivo_codigo,
@@ -56,7 +56,7 @@ class Actividad {
                  fotografia, creado_en, actualizado_en)
              VALUES
                 (:id_cultivo, :id_tipo, :creado_por, :asignado_a,
-                 'pendiente', :fecha, :descripcion, :observaciones,
+                 :estado, :fecha, :descripcion, :observaciones,
                  NULL, NOW(), NOW())"
         );
         $stmt->execute([
@@ -64,6 +64,7 @@ class Actividad {
             ':id_tipo'     => $datos['id_tipo_actividad'],
             ':creado_por'  => $datos['id_creado_por'],
             ':asignado_a'  => $datos['id_asignado_a'] ?: null,
+            ':estado'      => $datos['estado'] ?? 'pendiente',
             ':fecha'       => $datos['fecha_programada'],
             ':descripcion' => $datos['descripcion'],
             ':observaciones'=> $datos['observaciones'] ?? '',
@@ -97,16 +98,18 @@ class Actividad {
     public function editar($id, $datos) {
         $stmt = $this->conn->prepare(
             "UPDATE actividades SET
-                id_tipo_actividad = :id_tipo,
-                id_asignado_a     = :asignado_a,
-                estado            = :estado,
-                fecha_programada  = :fecha,
-                descripcion       = :descripcion,
-                observaciones     = :observaciones,
-                actualizado_en    = NOW()
+                id_cultivo          = :id_cultivo,
+                id_tipo_actividad   = :id_tipo,
+                id_asignado_a       = :asignado_a,
+                estado              = :estado,
+                fecha_programada    = :fecha,
+                descripcion         = :descripcion,
+                observaciones       = :observaciones,
+                actualizado_en      = NOW()
              WHERE id_actividad = :id"
         );
         $stmt->execute([
+            ':id_cultivo'   => $datos['id_cultivo'],
             ':id_tipo'      => $datos['id_tipo_actividad'],
             ':asignado_a'   => $datos['id_asignado_a'] ?: null,
             ':estado'       => $datos['estado'],
