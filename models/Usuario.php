@@ -83,5 +83,33 @@ class Usuario {
         $stmt->bindParam(":id", $id_usuario);
         $stmt->execute();
     }
+
+    public function obtenerPorId($id) {
+        $sql = "SELECT u.*, r.nombre AS nombre_rol
+                FROM " . $this->tabla . " u
+                INNER JOIN roles r ON u.id_rol = r.id_rol
+                WHERE u.id_usuario = :id LIMIT 1";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bindParam(":id", $id);
+        $stmt->execute();
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    public function editar($id, $datos) {
+        $sql = "UPDATE " . $this->tabla . " SET 
+                    nombre = :nombre, 
+                    correo = :correo, 
+                    telefono = :telefono, 
+                    contrasena_hash = :contrasena_hash, 
+                    actualizado_en = NOW() 
+                WHERE id_usuario = :id";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bindParam(":nombre", $datos['nombre']);
+        $stmt->bindParam(":correo", $datos['correo']);
+        $stmt->bindParam(":telefono", $datos['telefono']);
+        $stmt->bindParam(":contrasena_hash", $datos['contrasena_hash']);
+        $stmt->bindParam(":id", $id);
+        $stmt->execute();
+    }
 }
 ?>
